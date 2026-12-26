@@ -10,6 +10,12 @@ let workspaceTab = 'attendance'; // 'attendance' | 'roster'
 let attendanceMode = 'single'; // 'single' | 'matrix'
 let autoSyncLeave = true;
 
+// Firebase Realtime Database 同步狀態
+let rtdb = null;
+let cloudRef = null;
+let isSyncingFromCloud = false;
+let cloudPushTimer = null;
+
 const now = new Date();
 let calendarYear = now.getFullYear();
 let calendarMonth = now.getMonth(); // 0-11
@@ -74,21 +80,38 @@ function closeConfirmModal() {
   document.getElementById('confirmModal').classList.add('hidden');
 }
 
-// ==================== 預設資料與儲存 ====================
-// 不建立任何範例班別、學員或點名紀錄；首次使用時保持空白。
+// ==================== 儲存與本機備援 ====================
+function getStateSnapshot() {
+  return {
+    classes,
+    students,
+    attendanceRecords,
+    activeClassId,
+    autoSyncLeave
+  };
+}
+
+function applyStateSnapshot(parsed) {
+  if (!parsed || typeof parsed !== 'object') return;
+  classes = Array.isArray(parsed.classes) ? parsed.classes : [];
+  students = Array.isArray(parsed.students) ? parsed.students : [];
+  attendanceRecords = parsed.attendanceRecords && typeof parsed.attendanceRecords === 'object'
+    ? parsed.attendanceRecords
+    : {};
+  autoSyncLeave = parsed.autoSyncLeave !== false;
+  activeClassId = classes.some(c => c.id === parsed.activeClassId) ? parsed.activeClassId : '';
+  const activeCls = getActiveClass();
+  activeAttendanceDate = (activeCls && activeCls.dates && activeCls.dates[0]) || '';
+}
 
 function saveData() {
+  const snapshot = getStateSnapshot();
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      classes,
-      students,
-      attendanceRecords,
-      activeClassId,
-      autoSyncLeave
-    }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
   } catch (err) {
-    console.error('儲存失敗：', err);
+    console.error('本機儲存失敗：', err);
   }
+  scheduleCloudPush(snapshot);
 }
 
 function loadData() {
@@ -103,14 +126,7 @@ function loadData() {
       autoSyncLeave = true;
       return;
     }
-    const parsed = JSON.parse(raw);
-    classes = Array.isArray(parsed.classes) ? parsed.classes : [];
-    students = Array.isArray(parsed.students) ? parsed.students : [];
-    attendanceRecords = parsed.attendanceRecords || {};
-    autoSyncLeave = parsed.autoSyncLeave !== false;
-    activeClassId = classes.some(c => c.id === parsed.activeClassId) ? parsed.activeClassId : '';
-    const activeCls = getActiveClass();
-    activeAttendanceDate = (activeCls && activeCls.dates && activeCls.dates[0]) || '';
+    applyStateSnapshot(JSON.parse(raw));
   } catch (err) {
     console.error('讀取本機資料失敗，先以空白資料啟動：', err);
     classes = [];
@@ -118,6 +134,107 @@ function loadData() {
     attendanceRecords = {};
     activeClassId = '';
     activeAttendanceDate = '';
+  }
+}
+
+// ==================== Firebase Realtime Database 同步 ====================
+function scheduleCloudPush(snapshot) {
+  if (!cloudRef || isSyncingFromCloud) return;
+  clearTimeout(cloudPushTimer);
+  cloudPushTimer = setTimeout(() => {
+    pushCloudData(snapshot);
+  }, 250);
+}
+
+async function pushCloudData(snapshot = getStateSnapshot()) {
+  if (!cloudRef || isSyncingFromCloud) return;
+  try {
+    await cloudRef.set({
+      classes: snapshot.classes,
+      students: snapshot.students,
+      attendanceRecords: snapshot.attendanceRecords,
+      activeClassId: snapshot.activeClassId,
+      autoSyncLeave: snapshot.autoSyncLeave,
+      updatedAt: new Date().toISOString()
+    });
+  } catch (err) {
+    console.error('雲端同步失敗（已保留本機備份）：', err);
+  }
+}
+
+function refreshCurrentView() {
+  updateHeaderSubtitle();
+  const isSetupVisible = !document.getElementById('viewSetup').classList.contains('hidden');
+  if (isSetupVisible) {
+    renderClassList();
+    renderCalendar();
+  } else {
+    document.getElementById('autoSyncLeaveCheckbox').checked = autoSyncLeave;
+    renderKPIs();
+    if (workspaceTab === 'attendance') {
+      renderAttendance();
+    } else {
+      renderRoster();
+    }
+  }
+}
+
+async function initCloudDb() {
+  const cfg = window.WY_FIREBASE_CONFIG;
+  if (!window.firebase || !cfg || !cfg.databaseURL) return;
+
+  try {
+    if (!firebase.apps.length) {
+      firebase.initializeApp(cfg);
+    }
+
+    const auth = firebase.auth();
+    if (!auth.currentUser) {
+      await auth.signInAnonymously();
+    }
+
+    rtdb = firebase.database();
+    cloudRef = rtdb.ref('wy_sport_workspaces/shared_coach_data');
+
+    const snap = await cloudRef.get();
+    if (snap.exists()) {
+      const cloudData = snap.val() || {};
+      isSyncingFromCloud = true;
+      applyStateSnapshot(cloudData);
+      isSyncingFromCloud = false;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(getStateSnapshot()));
+      refreshCurrentView();
+      showToast('已從雲端同步資料', 'info');
+    } else {
+      await pushCloudData();
+    }
+
+    // 監聽其他裝置的即時變更
+    cloudRef.on('value', (liveSnap) => {
+      if (!liveSnap.exists()) return;
+      const liveData = liveSnap.val() || {};
+      const localRaw = localStorage.getItem(STORAGE_KEY);
+      const nextSnapshot = {
+        classes: Array.isArray(liveData.classes) ? liveData.classes : [],
+        students: Array.isArray(liveData.students) ? liveData.students : [],
+        attendanceRecords: liveData.attendanceRecords && typeof liveData.attendanceRecords === 'object'
+          ? liveData.attendanceRecords
+          : {},
+        activeClassId: liveData.activeClassId || '',
+        autoSyncLeave: liveData.autoSyncLeave !== false
+      };
+      const nextRaw = JSON.stringify(nextSnapshot);
+      if (nextRaw === localRaw) return;
+
+      isSyncingFromCloud = true;
+      applyStateSnapshot(nextSnapshot);
+      localStorage.setItem(STORAGE_KEY, nextRaw);
+      isSyncingFromCloud = false;
+      refreshCurrentView();
+    });
+  } catch (err) {
+    console.error('Firebase 初始化失敗（維持本機模式）：', err);
+    showToast('雲端連線失敗，目前使用本機備份', 'error');
   }
 }
 
@@ -161,12 +278,7 @@ function showWorkspaceView() {
 
 function enterWorkspaceFromSetup() {
   const cls = getActiveClass();
-  if (!cls) {
-    workspaceTab = 'roster';
-    showWorkspaceView();
-    return;
-  }
-  if (!cls.dates || cls.dates.length === 0) {
+  if (!cls || !cls.dates || cls.dates.length === 0) {
     workspaceTab = 'roster';
     showWorkspaceView();
     return;
@@ -547,8 +659,8 @@ function setAttendanceStatus(studentId, dateStr, status) {
     attendanceRecords[recordKey][dateStr][studentId] = status;
   }
 
-  if (autoSyncLeave) {
-    if (cls) recalculateMonthlyLeavesForClass(cls.id);
+  if (autoSyncLeave && cls) {
+    recalculateMonthlyLeavesForClass(cls.id);
   }
   saveData();
   renderKPIs();
@@ -943,7 +1055,8 @@ function exportCSV() {
 }
 
 // ==================== 啟動初始化 ====================
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
   loadData();
   showSetupView();
+  await initCloudDb();
 });
