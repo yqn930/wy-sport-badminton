@@ -150,15 +150,16 @@ async function pushCloudData(snapshot = getStateSnapshot()) {
   if (!cloudRef || isSyncingFromCloud) return;
   try {
     await cloudRef.set({
-      classes: snapshot.classes,
-      students: snapshot.students,
-      attendanceRecords: snapshot.attendanceRecords,
-      activeClassId: snapshot.activeClassId,
-      autoSyncLeave: snapshot.autoSyncLeave,
+      classes: snapshot.classes || [],
+      students: snapshot.students || [],
+      attendanceRecords: snapshot.attendanceRecords || {},
+      activeClassId: snapshot.activeClassId || '',
+      autoSyncLeave: snapshot.autoSyncLeave !== false,
       updatedAt: new Date().toISOString()
     });
   } catch (err) {
     console.error('雲端同步失敗（已保留本機備份）：', err);
+    showToast(`雲端寫入失敗：${err.code || err.message || '權限不足'}`, 'error');
   }
 }
 
@@ -181,7 +182,10 @@ function refreshCurrentView() {
 
 async function initCloudDb() {
   const cfg = window.WY_FIREBASE_CONFIG;
-  if (!window.firebase || !cfg || !cfg.databaseURL) return;
+  if (!window.firebase || !cfg || !cfg.databaseURL) {
+    console.warn('缺少 firebase-config.js 或 databaseURL，維持本機模式');
+    return;
+  }
 
   try {
     if (!firebase.apps.length) {
@@ -206,14 +210,13 @@ async function initCloudDb() {
       refreshCurrentView();
       showToast('已從雲端同步資料', 'info');
     } else {
-      await pushCloudData();
+      // 雲端尚無資料時，若本機已有資料就推上去；否則先建立空節點方便確認
+      await pushCloudData(getStateSnapshot());
     }
 
-    // 監聽其他裝置的即時變更
     cloudRef.on('value', (liveSnap) => {
       if (!liveSnap.exists()) return;
       const liveData = liveSnap.val() || {};
-      const localRaw = localStorage.getItem(STORAGE_KEY);
       const nextSnapshot = {
         classes: Array.isArray(liveData.classes) ? liveData.classes : [],
         students: Array.isArray(liveData.students) ? liveData.students : [],
@@ -224,6 +227,7 @@ async function initCloudDb() {
         autoSyncLeave: liveData.autoSyncLeave !== false
       };
       const nextRaw = JSON.stringify(nextSnapshot);
+      const localRaw = JSON.stringify(getStateSnapshot());
       if (nextRaw === localRaw) return;
 
       isSyncingFromCloud = true;
@@ -234,25 +238,9 @@ async function initCloudDb() {
     });
   } catch (err) {
     console.error('Firebase 初始化失敗（維持本機模式）：', err);
-    showToast('雲端連線失敗，目前使用本機備份', 'error');
+    showToast(`雲端連線失敗：${err.code || err.message || '請檢查設定'}`, 'error');
   }
 }
-
-function getActiveClass() {
-  return classes.find(c => c.id === activeClassId) || null;
-}
-
-function updateHeaderSubtitle() {
-  const cls = getActiveClass();
-  const el = document.getElementById('headerClassSubtitle');
-  if (!cls) {
-    el.textContent = '未使用班別模式';
-    return;
-  }
-  const count = (cls.dates || []).length;
-  el.textContent = `${cls.name}${cls.time ? ` · ${cls.time}` : ''} · 已選 ${count} 個上課日`;
-}
-
 // ==================== 視圖切換 ====================
 function showSetupView() {
   document.getElementById('viewSetup').classList.remove('hidden');
