@@ -1,5 +1,5 @@
 window.WY_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyD8Woly82nmZk-00-kcCV3Nzr11lHOng4ag",
+  apiKey: "AIzaSyD8WoIy82nmZk-O0-keCV3Nr11lHOng4ag",
   authDomain: "wy-sport-badminton.firebaseapp.com",
   databaseURL: "https://wy-sport-badminton-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "wy-sport-badminton",
