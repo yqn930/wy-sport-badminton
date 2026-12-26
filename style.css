@@ -1,0 +1,45 @@
+/* 深炭黑拉絲紋理背景（呼應 WY SPORT 品牌標誌） */
+.wy-brushed-bg {
+  background-color: #111215;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(circle at 18% 15%, rgba(212, 196, 168, 0.14), transparent 48%),
+    linear-gradient(135deg, #0e0f12 0%, #191b20 55%, #111215 100%);
+}
+
+/* 隱藏捲軸但保留滑動能力 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 矩陣表格黏著首欄 */
+.sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 10;
+}
+
+/* Toast 動畫 */
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.toast-anim {
+  animation: toastIn 0.22s ease-out forwards;
+}
