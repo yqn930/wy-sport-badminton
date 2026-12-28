@@ -3,424 +3,362 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WY SPORT 羽球學生管理與上課點名表</title>
-  <!-- SVG Favicon（香檳金 WY SPORT 徽章） -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 84'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23faf3e6'/%3E%3Cstop offset='50%25' stop-color='%23d4c4a8'/%3E%3Cstop offset='100%25' stop-color='%239a825e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='120' height='84' rx='18' fill='%23121316'/%3E%3Cpath d='M12 10 L32 14 L52 60 L44 74 Z' fill='url(%23g)'/%3E%3Cpath d='M40 10 L58 14 L72 44 L61 62 L52 44 Z' fill='url(%23g)'/%3E%3Cpath d='M108 10 L86 14 L58 74 L76 74 L84 58 L108 10 Z' fill='url(%23g)'/%3E%3Cpath d='M62 32 L78 32 L68 54 L54 54 Z' fill='url(%23g)'/%3E%3C/svg%3E" />
-  <!-- Tailwind CSS CDN -->
+  <title>WY SPORT 羽球學生管理與點名系統</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Font Awesome Icons -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <!-- Inter + Noto Sans TC 字體 -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" />
-
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <script>
     tailwind.config = {
       theme: {
         extend: {
-          fontFamily: {
-            sans: ['Inter', 'Noto Sans TC', 'system-ui', 'sans-serif'],
-          },
           colors: {
             court: {
               50: '#ecfdf5',
               100: '#d1fae5',
+              200: '#a7f3d0',
               500: '#10b981',
               600: '#059669',
               700: '#047857',
-              800: '#065f46',
+              800: '#065f46'
             },
             champagne: {
-              100: '#faf3e6',
-              200: '#e8dcc6',
-              300: '#d4c4a8',
-              400: '#b89f78',
-            },
-          },
-        },
-      },
+              200: '#fde68a',
+              300: '#fcd34d'
+            }
+          }
+        }
+      }
     };
   </script>
-
-  <!-- 外部樣式表 -->
-  <link rel="stylesheet" href="style.css" />
+  <style>
+    .sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 10;
+    }
+    .toast-anim {
+      animation: toastIn 0.2s ease-out;
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
 </head>
-<body class="min-h-screen flex flex-col bg-slate-50 text-slate-800 antialiased">
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+  <!-- 教練專屬登入畫面（無註冊功能） -->
+  <div id="authGate" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-3xl border border-amber-400/30 bg-slate-900 p-7 shadow-2xl">
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-400/15 border border-amber-400/30 text-amber-300 mb-3">
+          <i class="fa-solid fa-lock text-lg"></i>
+        </div>
+        <h1 class="text-xl font-extrabold tracking-wide text-white">WY SPORT 教練系統</h1>
+        <p class="text-xs text-slate-400 mt-1">請輸入授權的教練帳號與密碼</p>
+      </div>
 
-  <!-- ==================== 頂部導覽列 ==================== -->
-  <header class="sticky top-0 z-30 wy-brushed-bg border-b border-champagne-300/20 text-white shadow-lg">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-      <!-- 品牌標誌 -->
-      <button type="button" onclick="showSetupView()" class="flex items-center gap-3 text-left group focus:outline-none">
-        <div class="w-11 h-11 rounded-xl bg-zinc-950/90 border border-champagne-300/40 flex items-center justify-center shadow-inner group-hover:border-champagne-200 transition">
-          <svg viewBox="0 0 120 84" class="w-8 h-6" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="WY SPORT Logo">
-            <defs>
-              <linearGradient id="wyGoldNav" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#faf3e6" />
-                <stop offset="50%" stop-color="#d4c4a8" />
-                <stop offset="100%" stop-color="#9a825e" />
-              </linearGradient>
-            </defs>
-            <path d="M12 10 L32 14 L52 60 L44 74 Z" fill="url(#wyGoldNav)" />
-            <path d="M40 10 L58 14 L72 44 L61 62 L52 44 Z" fill="url(#wyGoldNav)" />
-            <path d="M108 10 L86 14 L58 74 L76 74 L84 58 L108 10 Z" fill="url(#wyGoldNav)" />
-            <path d="M62 32 L78 32 L68 54 L54 54 Z" fill="url(#wyGoldNav)" />
-          </svg>
+      <form id="loginForm" onsubmit="handleLoginSubmit(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">電子郵件</label>
+          <input
+            id="loginEmailInput"
+            type="email"
+            required
+            autocomplete="username"
+            placeholder="coach@example.com"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm placeholder-slate-500 focus:outline-none focus:border-amber-400"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">密碼</label>
+          <input
+            id="loginPasswordInput"
+            type="password"
+            required
+            autocomplete="current-password"
+            placeholder="請輸入密碼"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm placeholder-slate-500 focus:outline-none focus:border-amber-400"
+          />
+        </div>
+
+        <p id="loginErrorMsg" class="hidden text-xs font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-xl px-3 py-2"></p>
+
+        <button
+          id="loginSubmitBtn"
+          type="submit"
+          class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm transition cursor-pointer"
+        >
+          登入系統
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 頂部導覽列 -->
+  <header class="sticky top-0 z-30 bg-slate-950 text-white border-b border-amber-400/20 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-300 flex items-center justify-center font-black">
+          WY
         </div>
         <div>
-          <div class="flex items-center gap-2">
-            <span class="text-base sm:text-lg font-extrabold tracking-[0.16em] bg-gradient-to-r from-champagne-100 via-champagne-300 to-champagne-100 bg-clip-text text-transparent">WY SPORT</span>
-            <span class="hidden sm:inline-block text-[11px] px-2 py-0.5 rounded-full bg-court-600/25 text-court-100 border border-court-500/40 font-semibold">教練點名系統</span>
-          </div>
-          <p id="headerClassSubtitle" class="text-xs text-slate-300 truncate max-w-[220px] sm:max-w-md">尚未選擇班別</p>
+          <div class="font-extrabold text-sm sm:text-base tracking-wide">WY SPORT 羽球管理系統</div>
+          <div id="headerClassSubtitle" class="text-xs text-slate-400">未使用班別模式</div>
         </div>
-      </button>
+      </div>
 
-      <!-- 導覽操作區 -->
-      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-        <button id="navSetupBtn" type="button" onclick="showSetupView()" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-zinc-800/90 hover:bg-zinc-700 text-champagne-200 border border-champagne-300/25">
-          <i class="fa-solid fa-calendar-days"></i>
-          <span>班別與日期</span>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button type="button" onclick="showSetupView()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
+          <i class="fa-solid fa-calendar-days mr-1"></i>班別與月曆
         </button>
-        <button id="navWorkspaceBtn" type="button" onclick="showWorkspaceView()" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-court-600 hover:bg-court-500 text-white shadow">
-          <i class="fa-solid fa-clipboard-user"></i>
-          <span>點名與名冊</span>
+        <button type="button" onclick="enterWorkspaceFromSetup()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-court-600 hover:bg-court-500 text-white transition">
+          <i class="fa-solid fa-clipboard-check mr-1"></i>進入工作區
         </button>
-        <button type="button" onclick="exportCSV()" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-slate-200 border border-zinc-700" title="匯出支援 Excel 中文顯示的 CSV">
-          <i class="fa-solid fa-file-csv text-court-400"></i>
-          <span class="hidden sm:inline">匯出 CSV</span>
+        <button type="button" onclick="exportCSV()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border border-amber-400/30 transition">
+          <i class="fa-solid fa-file-csv mr-1"></i>匯出 CSV
+        </button>
+        <button type="button" onclick="handleLogout()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition">
+          <i class="fa-solid fa-right-from-bracket mr-1"></i>登出
         </button>
       </div>
     </div>
   </header>
 
-  <!-- ==================== 主內容區 ==================== -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-7 space-y-6">
-
-    <!-- 視圖一：班別管理與月曆上課日期設定 -->
-    <section id="viewSetup" class="space-y-6">
-      <!-- 品牌橫幅 -->
-      <div class="wy-brushed-bg rounded-3xl p-5 sm:p-7 border border-champagne-300/25 text-white shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-        <div class="flex items-center gap-4">
-          <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-zinc-950/90 border border-champagne-300/40 flex items-center justify-center shrink-0 shadow-lg">
-            <svg viewBox="0 0 120 84" class="w-12 h-9 sm:w-14 sm:h-10" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="WY SPORT Banner Emblem">
-              <defs>
-                <linearGradient id="wyGoldHero" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#faf3e6" />
-                  <stop offset="50%" stop-color="#d4c4a8" />
-                  <stop offset="100%" stop-color="#9a825e" />
-                </linearGradient>
-              </defs>
-              <path d="M12 10 L32 14 L52 60 L44 74 Z" fill="url(#wyGoldHero)" />
-              <path d="M40 10 L58 14 L72 44 L61 62 L52 44 Z" fill="url(#wyGoldHero)" />
-              <path d="M108 10 L86 14 L58 74 L76 74 L84 58 L108 10 Z" fill="url(#wyGoldHero)" />
-              <path d="M62 32 L78 32 L68 54 L54 54 Z" fill="url(#wyGoldHero)" />
-            </svg>
-          </div>
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- 班別與上課日期設定頁 -->
+    <section id="viewSetup" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-5 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between gap-2">
           <div>
-            <p class="text-[11px] uppercase tracking-[0.22em] text-champagne-300 font-bold">Step 1 · 班別與上課日期設定</p>
-            <h1 class="text-xl sm:text-2xl font-extrabold text-white mt-0.5">班別可選擇建立，也可以直接管理學員</h1>
-            <p class="text-xs sm:text-sm text-slate-300 mt-1">需要分班時再新增班別；不分班也能直接新增學員、管理名冊。</p>
+            <h2 class="text-lg font-extrabold text-slate-900">羽球班別清單</h2>
+            <p class="text-xs text-slate-500">點擊班別切換月曆與點名對象</p>
           </div>
+          <button type="button" onclick="openClassModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-court-600 hover:bg-court-700 text-white transition">
+            <i class="fa-solid fa-plus mr-1"></i>新增班別
+          </button>
         </div>
-
-        <button type="button" onclick="enterWorkspaceFromSetup()" class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-court-600 to-court-500 hover:from-court-500 hover:to-court-400 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-court-900/40 transition active:scale-[0.98] flex items-center justify-center gap-2 shrink-0">
-          <span>進入學員管理</span>
-          <i class="fa-solid fa-arrow-right"></i>
-        </button>
+        <div id="classListContainer" class="space-y-3"></div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- 左側：班別管理 -->
-        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
-          <div class="flex items-center justify-between">
-            <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
-              <i class="fa-solid fa-layer-group text-court-600"></i>
-              <span>羽球班別列表</span>
-            </h2>
-            <button type="button" onclick="openClassModal()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition">
-              <i class="fa-solid fa-plus"></i>
-              <span>新增班別</span>
-            </button>
+      <div class="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="calendarClassTitle" class="text-lg font-extrabold text-slate-900">上課日期月曆</h2>
+            <p class="text-xs text-slate-500">已選 <span id="selectedDatesCount" class="font-bold text-court-700">0</span> 個上課日</p>
           </div>
-
-          <div id="classListContainer" class="space-y-2.5"></div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="changeCalendarMonth(-1)" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-xs font-bold">上月</button>
+            <span id="calendarMonthLabel" class="text-sm font-extrabold px-2"></span>
+            <button type="button" onclick="changeCalendarMonth(1)" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-xs font-bold">下月</button>
+          </div>
         </div>
 
-        <!-- 右側：月曆上課日期選擇 -->
-        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                <i class="fa-solid fa-calendar-check text-court-600"></i>
-                <span id="calendarClassTitle">上課日期月曆</span>
-              </h2>
-              <p class="text-xs text-slate-500 mt-0.5">點擊日期可切換是否為上課日；已選 <strong id="selectedDatesCount" class="text-court-700">0</strong> 天</p>
-            </div>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="text-slate-500 font-semibold mr-1">快速批次：</span>
+          <button type="button" onclick="toggleWeekdayInMonth(1)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">一</button>
+          <button type="button" onclick="toggleWeekdayInMonth(2)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">二</button>
+          <button type="button" onclick="toggleWeekdayInMonth(3)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">三</button>
+          <button type="button" onclick="toggleWeekdayInMonth(4)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">四</button>
+          <button type="button" onclick="toggleWeekdayInMonth(5)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">五</button>
+          <button type="button" onclick="toggleWeekdayInMonth(6)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">六</button>
+          <button type="button" onclick="toggleWeekdayInMonth(0)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">日</button>
+          <button type="button" onclick="clearCurrentMonthDates()" class="ml-auto px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold">清除本月</button>
+        </div>
 
-            <div class="flex items-center gap-1.5">
-              <button type="button" onclick="changeCalendarMonth(-1)" class="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition" title="上個月">
-                <i class="fa-solid fa-chevron-left"></i>
-              </button>
-              <span id="calendarMonthLabel" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-900 font-bold text-sm min-w-[112px] text-center"></span>
-              <button type="button" onclick="changeCalendarMonth(1)" class="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition" title="下個月">
-                <i class="fa-solid fa-chevron-right"></i>
-              </button>
-            </div>
-          </div>
+        <div class="grid grid-cols-7 gap-1.5 text-center text-xs font-bold text-slate-400">
+          <div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div>
+        </div>
+        <div id="calendarGrid" class="grid grid-cols-7 gap-1.5"></div>
 
-          <!-- 星期快速切換列 -->
-          <div class="flex flex-wrap items-center gap-1.5 pt-1">
-            <span class="text-xs font-semibold text-slate-500 mr-1">本月快速勾選：</span>
-            <button type="button" onclick="toggleWeekdayInMonth(1)" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-court-100 hover:text-court-800 text-slate-700 transition">週一</button>
-            <button type="button" onclick="toggleWeekdayInMonth(2)" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-court-100 hover:text-court-800 text-slate-700 transition">週二</button>
-            <button type="button" onclick="toggleWeekdayInMonth(3)" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-court-100 hover:text-court-800 text-slate-700 transition">週三</button>
-            <button type="button" onclick="toggleWeekdayInMonth(4)" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-court-100 hover:text-court-800 text-slate-700 transition">週四</button>
-            <button type="button" onclick="toggleWeekdayInMonth(5)" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-court-100 hover:text-court-800 text-slate-700 transition">週五</button>
-            <button type="button" onclick="toggleWeekdayInMonth(6)" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-court-100 hover:text-court-800 text-slate-700 transition">週六</button>
-            <button type="button" onclick="toggleWeekdayInMonth(0)" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-court-100 hover:text-court-800 text-slate-700 transition">週日</button>
-            <button type="button" onclick="clearCurrentMonthDates()" class="ml-auto px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 transition">清除本月</button>
-          </div>
-
-          <!-- 月曆表頭 -->
-          <div class="grid grid-cols-7 gap-1.5 text-center text-xs font-bold text-slate-500 pt-1">
-            <div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div>
-          </div>
-
-          <!-- 月曆日期格子 -->
-          <div id="calendarGrid" class="grid grid-cols-7 gap-1.5"></div>
-
-          <!-- 已選日期標籤 -->
-          <div class="pt-2 border-t border-slate-100">
-            <p class="text-xs font-bold text-slate-600 mb-2">已設定上課日期（依日期排序）：</p>
-            <div id="selectedDatesChips" class="flex flex-wrap gap-1.5 min-h-[32px]"></div>
-          </div>
+        <div class="pt-2 border-t border-slate-100">
+          <div class="text-xs font-bold text-slate-500 mb-2">已選日期清單</div>
+          <div id="selectedDatesChips" class="flex flex-wrap gap-1.5"></div>
         </div>
       </div>
     </section>
 
-    <!-- 視圖二：點名表與學員名冊工作區 -->
-    <section id="viewWorkspace" class="hidden space-y-6">
-      <!-- 統計儀表板 -->
-      <div id="kpiGrid" class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4"></div>
+    <!-- 點名與學員工作區 -->
+    <section id="viewWorkspace" class="hidden space-y-5">
+      <div id="kpiGrid" class="grid grid-cols-2 lg:grid-cols-5 gap-3"></div>
 
-      <!-- 工作區分頁 -->
-      <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-2 shadow-sm">
-        <div class="flex items-center gap-1.5">
-          <button id="tabAttendance" type="button" onclick="switchWorkspaceTab('attendance')" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-court-600 text-white shadow transition flex items-center gap-2">
-            <i class="fa-solid fa-clipboard-check"></i>
-            <span>上課點名表</span>
-          </button>
-          <button id="tabRoster" type="button" onclick="switchWorkspaceTab('roster')" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition flex items-center gap-2">
-            <i class="fa-solid fa-address-book"></i>
-            <span>學員名冊管理</span>
-          </button>
-        </div>
-
-        <button type="button" onclick="openStudentModal()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 hover:bg-slate-800 text-white transition flex items-center gap-2">
-          <i class="fa-solid fa-user-plus"></i>
-          <span>新增學員</span>
-        </button>
-      </div>
-
-      <!-- 子分頁 A：上課點名表 -->
-      <div id="panelAttendance" class="space-y-5">
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <button id="modeSingleBtn" type="button" onclick="setAttendanceMode('single')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white transition">單日點名</button>
-              <button id="modeMatrixBtn" type="button" onclick="setAttendanceMode('matrix')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">全期矩陣總覽</button>
-            </div>
-
-            <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 cursor-pointer select-none">
-              <input id="autoSyncLeaveCheckbox" type="checkbox" checked onchange="toggleAutoSyncLeave(this.checked)" class="w-4 h-4 rounded text-court-600 focus:ring-court-500" />
-              <span>月繳請假自動連動次數</span>
-            </label>
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <button id="tabAttendance" type="button" onclick="switchWorkspaceTab('attendance')" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-court-600 text-white shadow transition flex items-center gap-2">
+              <i class="fa-solid fa-user-check"></i>點名作業
+            </button>
+            <button id="tabRoster" type="button" onclick="switchWorkspaceTab('roster')" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition flex items-center gap-2">
+              <i class="fa-solid fa-users"></i>學員名冊
+            </button>
           </div>
 
-          <!-- 單日點名區 -->
-          <div id="singleAttendancePanel" class="space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-              <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="dateSelectorStrip"></div>
-              <button type="button" onclick="markAllPresentOnActiveDate()" class="px-3.5 py-2 rounded-xl bg-court-50 hover:bg-court-100 text-court-700 border border-court-200 text-xs sm:text-sm font-bold transition shrink-0">
-                <i class="fa-solid fa-check-double mr-1"></i>當日全部出席
-              </button>
+          <div class="flex items-center gap-3 flex-wrap">
+            <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+              <input id="autoSyncLeaveCheckbox" type="checkbox" checked onchange="toggleAutoSyncLeave(this.checked)" class="rounded border-slate-300 text-court-600" />
+              月繳請假自動連動
+            </label>
+            <button type="button" onclick="openStudentModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition">
+              <i class="fa-solid fa-user-plus mr-1"></i>新增學員
+            </button>
+          </div>
+        </div>
+
+        <!-- 點名面板 -->
+        <div id="panelAttendance" class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="dateSelectorStrip" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
+            <div class="flex items-center gap-2">
+              <button id="modeSingleBtn" type="button" onclick="setAttendanceMode('single')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white transition">單日點名</button>
+              <button id="modeMatrixBtn" type="button" onclick="setAttendanceMode('matrix')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">矩陣總表</button>
+              <button type="button" onclick="markAllPresentOnActiveDate()" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-court-50 text-court-800 border border-court-200 hover:bg-court-100 transition">當日全員出席</button>
             </div>
+          </div>
+
+          <div id="singleAttendancePanel">
             <div id="singleAttendanceList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
           </div>
 
-          <!-- 全期矩陣總覽區 -->
-          <div id="matrixAttendancePanel" class="hidden pt-2 border-t border-slate-100 overflow-x-auto">
-            <table id="matrixTable" class="w-full text-xs sm:text-sm border-collapse min-w-[680px]"></table>
+          <div id="matrixAttendancePanel" class="hidden overflow-x-auto">
+            <table id="matrixTable" class="w-full text-xs sm:text-sm border-collapse"></table>
           </div>
         </div>
-      </div>
 
-      <!-- 子分頁 B：學員名冊管理 -->
-      <div id="panelRoster" class="hidden space-y-4">
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="relative flex-1 min-w-[200px]">
-                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                <input id="rosterSearchInput" type="text" oninput="renderRoster()" placeholder="搜尋姓名、緊急聯絡人、電話、備註..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-court-500" />
-              </div>
-              <select id="rosterPaymentTypeFilter" onchange="renderRoster()" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
-                <option value="all">全部繳費方式</option>
-                <option value="monthly">月繳</option>
-                <option value="single">單次上課</option>
-              </select>
-              <select id="rosterPaidFilter" onchange="renderRoster()" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
-                <option value="all">全部繳費狀態</option>
-                <option value="paid">已繳費</option>
-                <option value="unpaid">未繳費</option>
-              </select>
-              <select id="rosterRenewalFilter" onchange="renderRoster()" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
-                <option value="all">下月續上狀態</option>
-                <option value="renew">續上</option>
-                <option value="pending">待確認</option>
-                <option value="stop">不續上</option>
-              </select>
-            </div>
-
-            <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600 cursor-pointer shrink-0">
-              <input id="rosterScopeAllCheckbox" type="checkbox" onchange="renderRoster()" class="w-4 h-4 rounded text-court-600" />
-              <span>顯示全部班別學員</span>
+        <!-- 學員名冊面板 -->
+        <div id="panelRoster" class="hidden space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <input id="rosterSearchInput" type="text" oninput="renderRoster()" placeholder="搜尋姓名、聯絡人、電話、備註" class="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm" />
+            <select id="rosterPaymentTypeFilter" onchange="renderRoster()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm">
+              <option value="all">全部繳費方式</option>
+              <option value="monthly">月繳</option>
+              <option value="single">單次上課</option>
+            </select>
+            <select id="rosterPaidFilter" onchange="renderRoster()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm">
+              <option value="all">全部繳費狀態</option>
+              <option value="paid">已繳費</option>
+              <option value="unpaid">未繳費</option>
+            </select>
+            <select id="rosterRenewalFilter" onchange="renderRoster()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm">
+              <option value="all">全部續上狀態</option>
+              <option value="renew">下月續上</option>
+              <option value="pending">待確認</option>
+              <option value="stop">不續上</option>
+            </select>
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer">
+              <input id="rosterScopeAllCheckbox" type="checkbox" onchange="renderRoster()" class="rounded border-slate-300 text-court-600" />
+              顯示全體班別
             </label>
           </div>
-
-          <div id="rosterCardsContainer" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+          <div id="rosterCardsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- ==================== 班別新增／編輯 Modal ==================== -->
-  <div id="classModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 id="classModalTitle" class="text-lg font-extrabold text-slate-900">新增羽球班別</h3>
-        <button type="button" onclick="closeClassModal()" class="text-slate-400 hover:text-slate-700 p-1">
-          <i class="fa-solid fa-xmark text-lg"></i>
-        </button>
-      </div>
-      <form onsubmit="saveClassForm(event)" class="space-y-3.5">
+  <!-- 班別 Modal -->
+  <div id="classModal" class="hidden fixed inset-0 z-40 bg-slate-950/60 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-3xl p-6 shadow-xl space-y-4">
+      <h3 id="classModalTitle" class="text-lg font-extrabold text-slate-900">新增羽球班別</h3>
+      <form onsubmit="saveClassForm(event)" class="space-y-3">
         <input id="classEditId" type="hidden" />
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">班別名稱 *</label>
-          <input id="classNameInput" type="text" required placeholder="例如：週二兒童基礎班" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-court-500" />
+          <label class="block text-xs font-bold text-slate-600 mb-1">班別名稱</label>
+          <input id="classNameInput" type="text" required placeholder="例如：週六兒童班" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
         </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">上課時段</label>
-            <input id="classTimeInput" type="text" placeholder="18:30 - 20:00" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-court-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">場地／球館</label>
-            <input id="classCourtInput" type="text" placeholder="A 球場" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-court-500" />
-          </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">上課時段</label>
+          <input id="classTimeInput" type="text" placeholder="例如：10:00-12:00" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">場地</label>
+          <input id="classCourtInput" type="text" placeholder="例如：羽勝 / 第 3 場地" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeClassModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">取消</button>
-          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-court-600 hover:bg-court-500 text-white">儲存班別</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-bold bg-court-600 text-white">儲存</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ==================== 學員新增／編輯 Modal ==================== -->
-  <div id="studentModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 my-auto">
-      <div class="flex items-center justify-between">
-        <h3 id="studentModalTitle" class="text-lg font-extrabold text-slate-900">新增學員</h3>
-        <button type="button" onclick="closeStudentModal()" class="text-slate-400 hover:text-slate-700 p-1">
-          <i class="fa-solid fa-xmark text-lg"></i>
-        </button>
-      </div>
-      <form onsubmit="saveStudentForm(event)" class="space-y-3.5">
+  <!-- 學員 Modal -->
+  <div id="studentModal" class="hidden fixed inset-0 z-40 bg-slate-950/60 flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-white rounded-3xl p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <h3 id="studentModalTitle" class="text-lg font-extrabold text-slate-900">新增學員</h3>
+      <form onsubmit="saveStudentForm(event)" class="space-y-3">
         <input id="studentEditId" type="hidden" />
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">學生姓名 *</label>
-            <input id="studentNameInput" type="text" required placeholder="王小明" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-court-500" />
+            <label class="block text-xs font-bold text-slate-600 mb-1">姓名</label>
+            <input id="studentNameInput" type="text" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">所屬班別（選填）</label>
-            <select id="studentClassSelect" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-court-500"></select>
+            <label class="block text-xs font-bold text-slate-600 mb-1">所屬班別</label>
+            <select id="studentClassSelect" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"></select>
           </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">繳費方式</label>
-            <select id="studentPaymentTypeSelect" onchange="toggleLeaveInputState()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+            <label class="block text-xs font-bold text-slate-600 mb-1">繳費方式</label>
+            <select id="studentPaymentTypeSelect" onchange="toggleLeaveInputState()" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm">
               <option value="monthly">月繳</option>
               <option value="single">單次上課</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">繳費狀態</label>
-            <select id="studentPaidSelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+            <label class="block text-xs font-bold text-slate-600 mb-1">繳費狀態</label>
+            <select id="studentPaidSelect" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm">
               <option value="paid">已繳費</option>
               <option value="unpaid">未繳費</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">月繳請假次數</label>
-            <input id="studentLeaveCountInput" type="number" min="0" value="0" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm" />
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">緊急聯絡人</label>
-            <input id="studentEmergencyNameInput" type="text" placeholder="王媽媽" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            <label class="block text-xs font-bold text-slate-600 mb-1">月繳請假次數</label>
+            <input id="studentLeaveCountInput" type="number" min="0" value="0" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">緊急聯絡電話</label>
-            <input id="studentEmergencyPhoneInput" type="tel" placeholder="0912-345-678" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">下個月是否續上</label>
-            <select id="studentRenewalSelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+            <label class="block text-xs font-bold text-slate-600 mb-1">下個月是否續上</label>
+            <select id="studentRenewalSelect" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm">
               <option value="renew">續上</option>
               <option value="pending">待確認</option>
               <option value="stop">不續上</option>
             </select>
           </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">緊急聯絡人</label>
+            <input id="studentEmergencyNameInput" type="text" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">緊急聯絡電話</label>
+            <input id="studentEmergencyPhoneInput" type="tel" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
         </div>
-
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">備註</label>
-          <textarea id="studentNotesInput" rows="2" placeholder="氣喘、球拍磅數、家長交代事項..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-court-500"></textarea>
+          <label class="block text-xs font-bold text-slate-600 mb-1">備註</label>
+          <textarea id="studentNotesInput" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"></textarea>
         </div>
-
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeStudentModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">取消</button>
-          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-court-600 hover:bg-court-500 text-white">儲存學員</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-bold bg-court-600 text-white">儲存</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ==================== 確認對話框 Modal ==================== -->
-  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
-      <h3 id="confirmModalTitle" class="text-base font-extrabold text-slate-900">確認操作</h3>
+  <!-- 確認 Modal -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl p-6 shadow-xl space-y-4">
+      <h3 id="confirmModalTitle" class="text-lg font-extrabold text-slate-900"></h3>
       <p id="confirmModalMessage" class="text-sm text-slate-600"></p>
-      <div id="confirmModalActions" class="flex justify-end gap-2"></div>
+      <div id="confirmModalActions" class="flex justify-end gap-2 pt-2"></div>
     </div>
   </div>
 
-  <!-- ==================== Toast 提示容器 ==================== -->
-  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none"></div>
+  <!-- Toast 容器 -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
 
-  <!-- 外部 JavaScript 檔案 -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="firebase-config.js"></script>
-  <script src="script.js"></script>
+  <!-- Firebase Compat SDK（與 script.js 相容） -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="./firebase-config.js"></script>
+  <script src="./script.js"></script>
 </body>
 </html>
