@@ -545,9 +545,7 @@ function renderClassList() {
       ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">教練：${escapeHtml(getCoachLabelByUid(cls.ownerUid))}</span>`
       : '';
     const renameBtn = isOwner && cls.ownerUid
-      ? `<button type="button" onclick="renameCoach('${cls.ownerUid}')" class="p-2 rounded-lg text-amber-700 hover:bg-amber-50" title="修改教練名稱">
-           <i class="fa-solid fa-user-pen"></i>
-         </button>`
+      ? `<button type="button" onclick="renameCoach('${cls.ownerUid}')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 transition whitespace-nowrap" title="修改教練名稱">改名</button>`
       : '';
 
     return `
