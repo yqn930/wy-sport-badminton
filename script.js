@@ -59,10 +59,11 @@ function getCoachLabelByUid(coachUid) {
   return coachUid === OWNER_UID ? '老闆' : `教練 (${coachUid.slice(0, 6)})`;
 }
 
-async function renameCoach(coachUid) {
-  if (!isOwner || !rtdb || !coachUid) return;
-  const currentLabel = getCoachLabelByUid(coachUid);
-  const nextName = window.prompt('請輸入這位教練的顯示名稱：', currentLabel);
+async function renameMyProfile() {
+  if (!rtdb || !currentUser) return;
+  const uidNow = currentUser.uid;
+  const currentLabel = getCoachLabelByUid(uidNow);
+  const nextName = window.prompt('請輸入你的顯示名稱：', currentLabel);
   if (nextName === null) return;
 
   const trimmed = nextName.trim();
@@ -72,14 +73,31 @@ async function renameCoach(coachUid) {
   }
 
   try {
-    await rtdb.ref(`wy_sport_workspaces/coaches/${coachUid}/profile`).update({
+    await rtdb.ref(`wy_sport_workspaces/coaches/${uidNow}/profile`).update({
+      email: currentUser.email || '',
       displayName: trimmed,
       name: trimmed,
       updatedAt: new Date().toISOString()
     });
-    showToast(`已將教練名稱更新為「${trimmed}」`);
+
+    coachProfiles[uidNow] = {
+      ...(coachProfiles[uidNow] || {}),
+      email: currentUser.email || '',
+      name: trimmed,
+      displayName: trimmed
+    };
+
+    if (!isOwner) {
+      classes = classes.map(c => ({ ...c, coachName: trimmed }));
+      saveData();
+    }
+
+    updateHeaderSubtitle();
+    renderClassList();
+    renderRoster();
+    showToast(`已將名稱更新為「${trimmed}」`);
   } catch (err) {
-    console.error('更新教練名稱失敗：', err);
+    console.error('更新名稱失敗：', err);
     showToast(`更新失敗：${err.code || err.message || '權限不足'}`, 'error');
   }
 }
@@ -294,7 +312,6 @@ async function pushCloudData(snapshot = getStateSnapshot()) {
         updatedAt: new Date().toISOString()
       });
     } else {
-      // 老闆端：依 ownerUid 拆開寫回各教練節點
       const targetUids = new Set([
         ...Object.keys(coachProfiles),
         ...(snapshot.classes || []).map(c => c.ownerUid).filter(Boolean),
@@ -483,7 +500,7 @@ function updateHeaderSubtitle() {
   if (!el) return;
 
   const rolePrefix = currentUser
-    ? (isOwner ? '【老闆總覽】' : `【教練：${getCoachLabelByUid(currentUser.uid)}】`)
+    ? (isOwner ? `【老闆總覽：${getCoachLabelByUid(currentUser.uid)}】` : `【教練：${getCoachLabelByUid(currentUser.uid)}】`)
     : '';
 
   if (!cls) {
@@ -544,9 +561,6 @@ function renderClassList() {
     const coachBadge = isOwner
       ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">教練：${escapeHtml(getCoachLabelByUid(cls.ownerUid))}</span>`
       : '';
-    const renameBtn = isOwner && cls.ownerUid
-      ? `<button type="button" onclick="renameCoach('${cls.ownerUid}')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 transition whitespace-nowrap" title="修改教練名稱">改名</button>`
-      : '';
 
     return `
       <div onclick="selectClass('${cls.id}')" class="cursor-pointer rounded-2xl border p-3.5 transition ${
@@ -568,7 +582,6 @@ function renderClassList() {
             </div>
           </div>
           <div class="flex items-center gap-1" onclick="event.stopPropagation()">
-            ${renameBtn}
             <button type="button" onclick="openClassModal('${cls.id}')" class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900" title="編輯班別">
               <i class="fa-solid fa-pen"></i>
             </button>
