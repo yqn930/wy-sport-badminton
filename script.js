@@ -1,6 +1,6 @@
 // ==================== 常數與角色設定 ====================
 const STORAGE_KEY = 'wy_sport_badminton_manager_v1';
-const OWNER_UID = '9RUTGOr41FS2wefmm68ch9Y8N9H3'; // 改成 Firebase Authentication 中老闆帳號的 UID
+const OWNER_UID = '9RUTGOr41FS2wefmm68ch9Y8N9H3'; // Firebase Authentication 中老闆帳號的 UID
 
 let classes = [];
 let students = [];
@@ -14,7 +14,7 @@ let autoSyncLeave = true;
 // 帳號與角色狀態
 let currentUser = null;
 let isOwner = false;
-let coachProfiles = {}; // { [uid]: { email, name } }
+let coachProfiles = {}; // { [uid]: { email, name, displayName } }
 
 // Firebase Realtime Database 同步狀態
 let rtdb = null;
@@ -53,8 +53,35 @@ function escapeHtml(str) {
 function getCoachLabelByUid(coachUid) {
   if (!coachUid) return '未指定教練';
   const prof = coachProfiles[coachUid];
-  if (prof && (prof.name || prof.email)) return prof.name || prof.email;
+  if (prof && prof.displayName) return prof.displayName;
+  if (prof && prof.name) return prof.name;
+  if (prof && prof.email) return prof.email.split('@')[0];
   return coachUid === OWNER_UID ? '老闆' : `教練 (${coachUid.slice(0, 6)})`;
+}
+
+async function renameCoach(coachUid) {
+  if (!isOwner || !rtdb || !coachUid) return;
+  const currentLabel = getCoachLabelByUid(coachUid);
+  const nextName = window.prompt('請輸入這位教練的顯示名稱：', currentLabel);
+  if (nextName === null) return;
+
+  const trimmed = nextName.trim();
+  if (!trimmed) {
+    showToast('名稱不能為空白', 'error');
+    return;
+  }
+
+  try {
+    await rtdb.ref(`wy_sport_workspaces/coaches/${coachUid}/profile`).update({
+      displayName: trimmed,
+      name: trimmed,
+      updatedAt: new Date().toISOString()
+    });
+    showToast(`已將教練名稱更新為「${trimmed}」`);
+  } catch (err) {
+    console.error('更新教練名稱失敗：', err);
+    showToast(`更新失敗：${err.code || err.message || '權限不足'}`, 'error');
+  }
 }
 
 function showToast(message, type = 'success') {
@@ -239,19 +266,24 @@ async function pushCloudData(snapshot = getStateSnapshot()) {
     const emailPrefix = (currentUser.email || '').split('@')[0] || uidNow.slice(0, 6);
 
     if (!isOwner) {
+      const existingProfile = coachProfiles[uidNow] || {};
+      const resolvedName = existingProfile.displayName || existingProfile.name || emailPrefix;
+
       const ownedClasses = (snapshot.classes || []).map(c => ({
         ...c,
         ownerUid: uidNow,
-        coachName: emailPrefix
+        coachName: resolvedName
       }));
       const ownedStudents = (snapshot.students || []).map(s => ({
         ...s,
         ownerUid: uidNow
       }));
+
       await rtdb.ref(`wy_sport_workspaces/coaches/${uidNow}`).set({
         profile: {
-          email: currentUser.email || '',
-          name: emailPrefix,
+          email: currentUser.email || existingProfile.email || '',
+          name: resolvedName,
+          displayName: resolvedName,
           updatedAt: new Date().toISOString()
         },
         classes: ownedClasses,
@@ -338,11 +370,12 @@ async function startCloudSync() {
       Object.keys(val).forEach(coachUid => {
         const node = val[coachUid] || {};
         const prof = node.profile || {};
+        const coachLabel = prof.displayName || prof.name || (prof.email ? prof.email.split('@')[0] : coachUid.slice(0, 6));
         coachProfiles[coachUid] = {
           email: prof.email || coachUid,
-          name: prof.name || (prof.email ? prof.email.split('@')[0] : coachUid.slice(0, 6))
+          name: prof.name || coachLabel,
+          displayName: prof.displayName || coachLabel
         };
-        const coachLabel = coachProfiles[coachUid].name;
 
         (Array.isArray(node.classes) ? node.classes : []).forEach(c => {
           mergedClasses.push({
@@ -371,10 +404,12 @@ async function startCloudSync() {
       });
     } else {
       const prof = val.profile || {};
+      const coachLabel = prof.displayName || prof.name || (currentUser.email || '').split('@')[0] || currentUser.uid.slice(0, 6);
       coachProfiles = {
         [currentUser.uid]: {
           email: currentUser.email || prof.email || '',
-          name: prof.name || (currentUser.email || '').split('@')[0] || currentUser.uid.slice(0, 6)
+          name: prof.name || coachLabel,
+          displayName: prof.displayName || coachLabel
         }
       };
       applyStateSnapshot({
@@ -509,6 +544,11 @@ function renderClassList() {
     const coachBadge = isOwner
       ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">教練：${escapeHtml(getCoachLabelByUid(cls.ownerUid))}</span>`
       : '';
+    const renameBtn = isOwner && cls.ownerUid
+      ? `<button type="button" onclick="renameCoach('${cls.ownerUid}')" class="p-2 rounded-lg text-amber-700 hover:bg-amber-50" title="修改教練名稱">
+           <i class="fa-solid fa-user-pen"></i>
+         </button>`
+      : '';
 
     return `
       <div onclick="selectClass('${cls.id}')" class="cursor-pointer rounded-2xl border p-3.5 transition ${
@@ -530,6 +570,7 @@ function renderClassList() {
             </div>
           </div>
           <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+            ${renameBtn}
             <button type="button" onclick="openClassModal('${cls.id}')" class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900" title="編輯班別">
               <i class="fa-solid fa-pen"></i>
             </button>
