@@ -45,6 +45,7 @@ function escapeHtml(str) {
 
 function showToast(message, type = 'success') {
   const container = document.getElementById('toastContainer');
+  if (!container) return;
   const el = document.createElement('div');
   const tone = type === 'error'
     ? 'bg-rose-600 text-white'
@@ -210,7 +211,6 @@ async function initCloudDb() {
       refreshCurrentView();
       showToast('已從雲端同步資料', 'info');
     } else {
-      // 雲端尚無資料時，若本機已有資料就推上去；否則先建立空節點方便確認
       await pushCloudData(getStateSnapshot());
     }
 
@@ -241,6 +241,23 @@ async function initCloudDb() {
     showToast(`雲端連線失敗：${err.code || err.message || '請檢查設定'}`, 'error');
   }
 }
+
+function getActiveClass() {
+  return classes.find(c => c.id === activeClassId) || null;
+}
+
+function updateHeaderSubtitle() {
+  const cls = getActiveClass();
+  const el = document.getElementById('headerClassSubtitle');
+  if (!el) return;
+  if (!cls) {
+    el.textContent = '未使用班別模式';
+    return;
+  }
+  const count = (cls.dates || []).length;
+  el.textContent = `${cls.name}${cls.time ? ` · ${cls.time}` : ''} · 已選 ${count} 個上課日`;
+}
+
 // ==================== 視圖切換 ====================
 function showSetupView() {
   document.getElementById('viewSetup').classList.remove('hidden');
