@@ -5,5 +5,5 @@ window.WY_FIREBASE_CONFIG = {
   projectId: "wy-sport-badminton",
   storageBucket: "wy-sport-badminton.firebasestorage.app",
   messagingSenderId: "314696543019",
-  appId: "1:314696543019:web:210c640960556f5164f36c"
+  appId: "1:314696543019:web:210e640960556f5164f36e"
 };
