@@ -182,6 +182,12 @@
 
     <!-- 點名與學員工作區 -->
     <section id="viewWorkspace" class="hidden space-y-5">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <button type="button" onclick="showSetupView()" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 shadow-xs transition inline-flex items-center gap-2">
+          <i class="fa-solid fa-arrow-left"></i>返回選擇班級
+        </button>
+      </div>
+
       <div id="kpiGrid" class="grid grid-cols-2 lg:grid-cols-5 gap-3"></div>
 
       <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
@@ -275,6 +281,21 @@
           <label class="block text-xs font-bold text-slate-600 mb-1">場地</label>
           <input id="classCourtInput" type="text" placeholder="例如：羽勝 / 第 3 場地" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
         </div>
+
+        <!-- 老闆專用：指派班級給自己或教練 -->
+        <div id="ownerAssignSection" class="hidden space-y-2 pt-1 border-t border-slate-100">
+          <label class="block text-xs font-bold text-amber-800">指派負責教練（老闆）</label>
+          <select id="classAssigneeSelect" onchange="toggleCustomAssigneeUid()" class="w-full px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50/50 text-sm">
+            <option value="">自己（老闆）</option>
+          </select>
+          <input
+            id="classAssigneeCustomUidInput"
+            type="text"
+            placeholder="若教練尚未登入過，可貼上教練 UID"
+            class="hidden w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs"
+          />
+        </div>
+
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeClassModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">取消</button>
           <button type="submit" class="px-4 py-2 rounded-xl text-sm font-bold bg-court-600 text-white">儲存</button>
@@ -357,7 +378,7 @@
   <!-- Toast 容器 -->
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
 
-  <!-- Firebase Compat SDK（與 script.js 相容） -->
+  <!-- Firebase Compat SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
