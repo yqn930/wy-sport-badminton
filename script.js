@@ -22,6 +22,7 @@ let cloudRef = null;
 let isSyncingFromCloud = false;
 let cloudPushTimer = null;
 let authListenerBound = false;
+let previousOwnerByClassId = {}; // { [classId]: ownerUid } 用於老闆重新指派班級時清理舊教練節點
 
 const now = new Date();
 let calendarYear = now.getFullYear();
@@ -52,11 +53,15 @@ function escapeHtml(str) {
 
 function getCoachLabelByUid(coachUid) {
   if (!coachUid) return '未指定教練';
+  if (coachUid === OWNER_UID) {
+    const ownerProf = coachProfiles[OWNER_UID];
+    return ownerProf?.displayName || ownerProf?.name || '老闆';
+  }
   const prof = coachProfiles[coachUid];
   if (prof && prof.displayName) return prof.displayName;
   if (prof && prof.name) return prof.name;
   if (prof && prof.email) return prof.email.split('@')[0];
-  return coachUid === OWNER_UID ? '老闆' : `教練 (${coachUid.slice(0, 6)})`;
+  return `教練 (${coachUid.slice(0, 6)})`;
 }
 
 async function renameMyProfile() {
@@ -176,29 +181,6 @@ function saveData() {
   scheduleCloudPush(snapshot);
 }
 
-function loadData() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      classes = [];
-      students = [];
-      attendanceRecords = {};
-      activeClassId = '';
-      activeAttendanceDate = '';
-      autoSyncLeave = true;
-      return;
-    }
-    applyStateSnapshot(JSON.parse(raw));
-  } catch (err) {
-    console.error('讀取本機資料失敗，先以空白資料啟動：', err);
-    classes = [];
-    students = [];
-    attendanceRecords = {};
-    activeClassId = '';
-    activeAttendanceDate = '';
-  }
-}
-
 // ==================== 登入與登出控制 ====================
 function setAuthGateVisible(visible, errorText = '') {
   const gate = document.getElementById('authGate');
@@ -257,6 +239,7 @@ async function handleLogout() {
   currentUser = null;
   isOwner = false;
   coachProfiles = {};
+  previousOwnerByClassId = {};
   classes = [];
   students = [];
   attendanceRecords = {};
@@ -312,22 +295,29 @@ async function pushCloudData(snapshot = getStateSnapshot()) {
         updatedAt: new Date().toISOString()
       });
     } else {
+      // 老闆端：依 ownerUid 拆開寫回各教練/老闆節點，並清理被重新指派的舊節點
       const targetUids = new Set([
+        uidNow,
         ...Object.keys(coachProfiles),
+        ...Object.values(previousOwnerByClassId).filter(Boolean),
         ...(snapshot.classes || []).map(c => c.ownerUid).filter(Boolean),
         ...(snapshot.students || []).map(s => s.ownerUid).filter(Boolean)
       ]);
-      if (!targetUids.size) targetUids.add(uidNow);
 
       for (const targetUid of targetUids) {
-        const clsList = (snapshot.classes || []).filter(c => c.ownerUid === targetUid);
-        const stuList = (snapshot.students || []).filter(s => s.ownerUid === targetUid);
+        const clsList = (snapshot.classes || [])
+          .filter(c => c.ownerUid === targetUid)
+          .map(c => ({ ...c, coachName: getCoachLabelByUid(targetUid) }));
+        const clsIds = new Set(clsList.map(c => c.id));
+        const stuList = (snapshot.students || []).filter(s => s.ownerUid === targetUid || clsIds.has(s.classId));
+
         const attMap = {};
         clsList.forEach(c => {
           if (snapshot.attendanceRecords && snapshot.attendanceRecords[c.id]) {
             attMap[c.id] = snapshot.attendanceRecords[c.id];
           }
         });
+
         await rtdb.ref(`wy_sport_workspaces/coaches/${targetUid}`).update({
           classes: clsList,
           students: stuList,
@@ -336,6 +326,13 @@ async function pushCloudData(snapshot = getStateSnapshot()) {
           updatedAt: new Date().toISOString()
         });
       }
+
+      // 同步更新追蹤表
+      const nextMap = {};
+      (snapshot.classes || []).forEach(c => {
+        if (c.ownerUid) nextMap[c.id] = c.ownerUid;
+      });
+      previousOwnerByClassId = nextMap;
     }
   } catch (err) {
     console.error('雲端同步失敗：', err);
@@ -383,11 +380,12 @@ async function startCloudSync() {
       const mergedStudents = [];
       const mergedAtt = {};
       coachProfiles = {};
+      previousOwnerByClassId = {};
 
       Object.keys(val).forEach(coachUid => {
         const node = val[coachUid] || {};
         const prof = node.profile || {};
-        const coachLabel = prof.displayName || prof.name || (prof.email ? prof.email.split('@')[0] : coachUid.slice(0, 6));
+        const coachLabel = prof.displayName || prof.name || (prof.email ? prof.email.split('@')[0] : (coachUid === OWNER_UID ? '老闆' : coachUid.slice(0, 6)));
         coachProfiles[coachUid] = {
           email: prof.email || coachUid,
           name: prof.name || coachLabel,
@@ -400,11 +398,12 @@ async function startCloudSync() {
             ownerUid: coachUid,
             coachName: coachLabel
           });
+          previousOwnerByClassId[c.id] = coachUid;
         });
         (Array.isArray(node.students) ? node.students : []).forEach(s => {
           mergedStudents.push({
             ...s,
-            ownerUid: coachUid
+            ownerUid: s.ownerUid || coachUid
           });
         });
         if (node.attendanceRecords && typeof node.attendanceRecords === 'object') {
@@ -430,8 +429,15 @@ async function startCloudSync() {
         }
       };
       applyStateSnapshot({
-        classes: Array.isArray(val.classes) ? val.classes : [],
-        students: Array.isArray(val.students) ? val.students : [],
+        classes: (Array.isArray(val.classes) ? val.classes : []).map(c => ({
+          ...c,
+          ownerUid: currentUser.uid,
+          coachName: coachLabel
+        })),
+        students: (Array.isArray(val.students) ? val.students : []).map(s => ({
+          ...s,
+          ownerUid: currentUser.uid
+        })),
         attendanceRecords: val.attendanceRecords && typeof val.attendanceRecords === 'object'
           ? val.attendanceRecords
           : {},
@@ -456,6 +462,13 @@ async function initCloudDb() {
 
   if (!firebase.apps.length) {
     firebase.initializeApp(cfg);
+  }
+
+  // 明確設定本機持久化，確保重新整理後維持登入
+  try {
+    await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+  } catch (err) {
+    console.warn('設定 Auth Persistence 失敗：', err);
   }
 
   if (authListenerBound) return;
@@ -559,7 +572,7 @@ function renderClassList() {
     const stuCount = students.filter(s => s.classId === cls.id).length;
     const dateCount = (cls.dates || []).length;
     const coachBadge = isOwner
-      ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">教練：${escapeHtml(getCoachLabelByUid(cls.ownerUid))}</span>`
+      ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">負責：${escapeHtml(getCoachLabelByUid(cls.ownerUid))}</span>`
       : '';
 
     return `
@@ -610,8 +623,46 @@ function selectClass(classId) {
   renderCalendar();
 }
 
+function populateAssigneeSelect(selectedUid = '') {
+  const select = document.getElementById('classAssigneeSelect');
+  const customInput = document.getElementById('classAssigneeCustomUidInput');
+  if (!select || !customInput) return;
+
+  const coachUids = Object.keys(coachProfiles).filter(uidKey => uidKey !== OWNER_UID);
+  const options = [
+    `<option value="${OWNER_UID}">自己（老闆）</option>`,
+    ...coachUids.map(uidKey => `<option value="${uidKey}">${escapeHtml(getCoachLabelByUid(uidKey))} (${uidKey.slice(0, 6)})</option>`),
+    `<option value="__custom__">手動輸入教練 UID...</option>`
+  ];
+  select.innerHTML = options.join('');
+
+  if (!selectedUid || selectedUid === OWNER_UID) {
+    select.value = OWNER_UID;
+    customInput.classList.add('hidden');
+    customInput.value = '';
+  } else if (coachUids.includes(selectedUid)) {
+    select.value = selectedUid;
+    customInput.classList.add('hidden');
+    customInput.value = '';
+  } else {
+    select.value = '__custom__';
+    customInput.classList.remove('hidden');
+    customInput.value = selectedUid;
+  }
+}
+
+function toggleCustomAssigneeUid() {
+  const select = document.getElementById('classAssigneeSelect');
+  const customInput = document.getElementById('classAssigneeCustomUidInput');
+  if (!select || !customInput) return;
+  customInput.classList.toggle('hidden', select.value !== '__custom__');
+}
+
 function openClassModal(classId = '') {
   document.getElementById('classEditId').value = classId;
+  const assignSection = document.getElementById('ownerAssignSection');
+  if (assignSection) assignSection.classList.toggle('hidden', !isOwner);
+
   if (classId) {
     const cls = classes.find(c => c.id === classId);
     if (!cls) return;
@@ -619,11 +670,13 @@ function openClassModal(classId = '') {
     document.getElementById('classNameInput').value = cls.name;
     document.getElementById('classTimeInput').value = cls.time || '';
     document.getElementById('classCourtInput').value = cls.court || '';
+    if (isOwner) populateAssigneeSelect(cls.ownerUid || OWNER_UID);
   } else {
     document.getElementById('classModalTitle').textContent = '新增羽球班別';
     document.getElementById('classNameInput').value = '';
     document.getElementById('classTimeInput').value = '';
     document.getElementById('classCourtInput').value = '';
+    if (isOwner) populateAssigneeSelect(OWNER_UID);
   }
   document.getElementById('classModal').classList.remove('hidden');
 }
@@ -640,16 +693,33 @@ function saveClassForm(e) {
   const court = document.getElementById('classCourtInput').value.trim();
   if (!name) return;
 
+  let ownerUid = currentUser ? currentUser.uid : '';
+  if (isOwner) {
+    const selVal = document.getElementById('classAssigneeSelect').value;
+    if (selVal === '__custom__') {
+      ownerUid = document.getElementById('classAssigneeCustomUidInput').value.trim() || OWNER_UID;
+    } else {
+      ownerUid = selVal || OWNER_UID;
+    }
+  }
+
   if (id) {
     const cls = classes.find(c => c.id === id);
     if (cls) {
+      if (isOwner && cls.ownerUid && cls.ownerUid !== ownerUid) {
+        previousOwnerByClassId[cls.id] = cls.ownerUid;
+      }
       cls.name = name;
       cls.time = time;
       cls.court = court;
+      cls.ownerUid = ownerUid;
+      cls.coachName = getCoachLabelByUid(ownerUid);
+      students.forEach(stu => {
+        if (stu.classId === cls.id) stu.ownerUid = ownerUid;
+      });
     }
     showToast('已更新班別資訊');
   } else {
-    const ownerUid = currentUser ? currentUser.uid : '';
     const newCls = {
       id: uid('cls'),
       name,
@@ -661,7 +731,7 @@ function saveClassForm(e) {
     };
     classes.push(newCls);
     activeClassId = newCls.id;
-    showToast('已新增班別');
+    showToast(isOwner && ownerUid !== OWNER_UID ? `已新增並指派給「${getCoachLabelByUid(ownerUid)}」` : '已新增班別');
   }
   saveData();
   closeClassModal();
