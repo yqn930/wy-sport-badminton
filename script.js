@@ -15,6 +15,7 @@ let rtdb = null;
 let cloudRef = null;
 let isSyncingFromCloud = false;
 let cloudPushTimer = null;
+let authListenerBound = false;
 
 const now = new Date();
 let calendarYear = now.getFullYear();
@@ -138,6 +139,72 @@ function loadData() {
   }
 }
 
+// ==================== 登入與登出控制 ====================
+function setAuthGateVisible(visible, errorText = '') {
+  const gate = document.getElementById('authGate');
+  const errEl = document.getElementById('loginErrorMsg');
+  if (gate) gate.classList.toggle('hidden', !visible);
+  if (errEl) {
+    errEl.textContent = errorText;
+    errEl.classList.toggle('hidden', !errorText);
+  }
+}
+
+async function handleLoginSubmit(e) {
+  e.preventDefault();
+  const email = (document.getElementById('loginEmailInput')?.value || '').trim();
+  const password = document.getElementById('loginPasswordInput')?.value || '';
+  const btn = document.getElementById('loginSubmitBtn');
+
+  setAuthGateVisible(true, '');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '驗證中...';
+  }
+
+  try {
+    await firebase.auth().signInWithEmailAndPassword(email, password);
+    const pwdInput = document.getElementById('loginPasswordInput');
+    if (pwdInput) pwdInput.value = '';
+  } catch (err) {
+    let msg = '登入失敗，請確認帳號與密碼是否正確。';
+    if (
+      err.code === 'auth/invalid-credential' ||
+      err.code === 'auth/wrong-password' ||
+      err.code === 'auth/user-not-found'
+    ) {
+      msg = '電子郵件或密碼錯誤。';
+    } else if (err.code === 'auth/too-many-requests') {
+      msg = '嘗試次數過多，請稍後再試。';
+    }
+    setAuthGateVisible(true, msg);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '登入系統';
+    }
+  }
+}
+
+async function handleLogout() {
+  if (!window.firebase) return;
+  clearTimeout(cloudPushTimer);
+  if (cloudRef) {
+    cloudRef.off();
+    cloudRef = null;
+  }
+  await firebase.auth().signOut();
+  classes = [];
+  students = [];
+  attendanceRecords = {};
+  activeClassId = '';
+  activeAttendanceDate = '';
+  localStorage.removeItem(STORAGE_KEY);
+  refreshCurrentView();
+  setAuthGateVisible(true, '');
+  showToast('已登出系統', 'info');
+}
+
 // ==================== Firebase Realtime Database 同步 ====================
 function scheduleCloudPush(snapshot) {
   if (!cloudRef || isSyncingFromCloud) return;
@@ -181,65 +248,89 @@ function refreshCurrentView() {
   }
 }
 
+async function startCloudSync() {
+  rtdb = firebase.database();
+  if (cloudRef) cloudRef.off();
+  cloudRef = rtdb.ref('wy_sport_workspaces/shared_coach_data');
+
+  const snap = await cloudRef.get();
+  if (snap.exists()) {
+    const cloudData = snap.val() || {};
+    isSyncingFromCloud = true;
+    applyStateSnapshot(cloudData);
+    isSyncingFromCloud = false;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(getStateSnapshot()));
+    refreshCurrentView();
+    showToast('已從雲端同步資料', 'info');
+  } else {
+    loadData();
+    await pushCloudData(getStateSnapshot());
+    refreshCurrentView();
+  }
+
+  cloudRef.on('value', (liveSnap) => {
+    if (!liveSnap.exists()) return;
+    const liveData = liveSnap.val() || {};
+    const nextSnapshot = {
+      classes: Array.isArray(liveData.classes) ? liveData.classes : [],
+      students: Array.isArray(liveData.students) ? liveData.students : [],
+      attendanceRecords: liveData.attendanceRecords && typeof liveData.attendanceRecords === 'object'
+        ? liveData.attendanceRecords
+        : {},
+      activeClassId: liveData.activeClassId || '',
+      autoSyncLeave: liveData.autoSyncLeave !== false
+    };
+    const nextRaw = JSON.stringify(nextSnapshot);
+    const localRaw = JSON.stringify(getStateSnapshot());
+    if (nextRaw === localRaw) return;
+
+    isSyncingFromCloud = true;
+    applyStateSnapshot(nextSnapshot);
+    localStorage.setItem(STORAGE_KEY, nextRaw);
+    isSyncingFromCloud = false;
+    refreshCurrentView();
+  });
+}
+
 async function initCloudDb() {
   const cfg = window.WY_FIREBASE_CONFIG;
   if (!window.firebase || !cfg || !cfg.databaseURL) {
-    console.warn('缺少 firebase-config.js 或 databaseURL，維持本機模式');
+    console.warn('缺少 firebase-config.js 或 databaseURL');
+    setAuthGateVisible(true, '缺少 Firebase 設定檔，無法進行登入驗證。');
     return;
   }
 
-  try {
-    if (!firebase.apps.length) {
-      firebase.initializeApp(cfg);
-    }
-
-    const auth = firebase.auth();
-    if (!auth.currentUser) {
-      await auth.signInAnonymously();
-    }
-
-    rtdb = firebase.database();
-    cloudRef = rtdb.ref('wy_sport_workspaces/shared_coach_data');
-
-    const snap = await cloudRef.get();
-    if (snap.exists()) {
-      const cloudData = snap.val() || {};
-      isSyncingFromCloud = true;
-      applyStateSnapshot(cloudData);
-      isSyncingFromCloud = false;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(getStateSnapshot()));
-      refreshCurrentView();
-      showToast('已從雲端同步資料', 'info');
-    } else {
-      await pushCloudData(getStateSnapshot());
-    }
-
-    cloudRef.on('value', (liveSnap) => {
-      if (!liveSnap.exists()) return;
-      const liveData = liveSnap.val() || {};
-      const nextSnapshot = {
-        classes: Array.isArray(liveData.classes) ? liveData.classes : [],
-        students: Array.isArray(liveData.students) ? liveData.students : [],
-        attendanceRecords: liveData.attendanceRecords && typeof liveData.attendanceRecords === 'object'
-          ? liveData.attendanceRecords
-          : {},
-        activeClassId: liveData.activeClassId || '',
-        autoSyncLeave: liveData.autoSyncLeave !== false
-      };
-      const nextRaw = JSON.stringify(nextSnapshot);
-      const localRaw = JSON.stringify(getStateSnapshot());
-      if (nextRaw === localRaw) return;
-
-      isSyncingFromCloud = true;
-      applyStateSnapshot(nextSnapshot);
-      localStorage.setItem(STORAGE_KEY, nextRaw);
-      isSyncingFromCloud = false;
-      refreshCurrentView();
-    });
-  } catch (err) {
-    console.error('Firebase 初始化失敗（維持本機模式）：', err);
-    showToast(`雲端連線失敗：${err.code || err.message || '請檢查設定'}`, 'error');
+  if (!firebase.apps.length) {
+    firebase.initializeApp(cfg);
   }
+
+  if (authListenerBound) return;
+  authListenerBound = true;
+
+  firebase.auth().onAuthStateChanged(async (user) => {
+    if (!user) {
+      if (cloudRef) {
+        cloudRef.off();
+        cloudRef = null;
+      }
+      classes = [];
+      students = [];
+      attendanceRecords = {};
+      activeClassId = '';
+      activeAttendanceDate = '';
+      refreshCurrentView();
+      setAuthGateVisible(true, '');
+      return;
+    }
+
+    try {
+      setAuthGateVisible(false, '');
+      await startCloudSync();
+    } catch (err) {
+      console.error('雲端連線失敗：', err);
+      showToast(`雲端連線失敗：${err.code || err.message || '權限不足'}`, 'error');
+    }
+  });
 }
 
 function getActiveClass() {
@@ -1061,7 +1152,6 @@ function exportCSV() {
 
 // ==================== 啟動初始化 ====================
 window.addEventListener('DOMContentLoaded', async () => {
-  loadData();
   showSetupView();
   await initCloudDb();
 });
