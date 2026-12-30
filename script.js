@@ -51,6 +51,12 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function getStudentAgeValue(stu) {
+  if (!stu || stu.age === '' || stu.age === null || stu.age === undefined) return null;
+  const n = Number(stu.age);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 function getCoachLabelByUid(coachUid) {
   if (!coachUid) return '未指定教練';
   if (coachUid === OWNER_UID) {
@@ -295,7 +301,6 @@ async function pushCloudData(snapshot = getStateSnapshot()) {
         updatedAt: new Date().toISOString()
       });
     } else {
-      // 老闆端：依 ownerUid 拆開寫回各教練/老闆節點，並清理被重新指派的舊節點
       const targetUids = new Set([
         uidNow,
         ...Object.keys(coachProfiles),
@@ -327,7 +332,6 @@ async function pushCloudData(snapshot = getStateSnapshot()) {
         });
       }
 
-      // 同步更新追蹤表
       const nextMap = {};
       (snapshot.classes || []).forEach(c => {
         if (c.ownerUid) nextMap[c.id] = c.ownerUid;
@@ -387,9 +391,16 @@ async function startCloudSync() {
         const prof = node.profile || {};
         const coachLabel = prof.displayName || prof.name || (prof.email ? prof.email.split('@')[0] : (coachUid === OWNER_UID ? '老闆' : coachUid.slice(0, 6)));
         coachProfiles[coachUid] = {
-          email: prof.email || coachUid,
-          name: prof.name || coachLabel,
-          displayName: prof.displayName || coachLabel
+          email: prof.email || '',
+          name: prof.name || '',
+          displayName: prof.displayName || '',
+          hasData: Boolean(
+            prof.email ||
+            prof.displayName ||
+            prof.name ||
+            (Array.isArray(node.classes) && node.classes.length) ||
+            (Array.isArray(node.students) && node.students.length)
+          )
         };
 
         (Array.isArray(node.classes) ? node.classes : []).forEach(c => {
@@ -425,7 +436,8 @@ async function startCloudSync() {
         [currentUser.uid]: {
           email: currentUser.email || prof.email || '',
           name: prof.name || coachLabel,
-          displayName: prof.displayName || coachLabel
+          displayName: prof.displayName || coachLabel,
+          hasData: true
         }
       };
       applyStateSnapshot({
@@ -464,7 +476,6 @@ async function initCloudDb() {
     firebase.initializeApp(cfg);
   }
 
-  // 明確設定本機持久化，確保重新整理後維持登入
   try {
     await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
   } catch (err) {
@@ -628,7 +639,11 @@ function populateAssigneeSelect(selectedUid = '') {
   const customInput = document.getElementById('classAssigneeCustomUidInput');
   if (!select || !customInput) return;
 
-  const coachUids = Object.keys(coachProfiles).filter(uidKey => uidKey !== OWNER_UID);
+  const coachUids = Object.keys(coachProfiles).filter(uidKey => {
+    if (uidKey === OWNER_UID) return false;
+    const prof = coachProfiles[uidKey] || {};
+    return Boolean(prof.hasData || prof.email || prof.displayName || prof.name);
+  });
   const options = [
     `<option value="${OWNER_UID}">自己（老闆）</option>`,
     ...coachUids.map(uidKey => `<option value="${uidKey}">${escapeHtml(getCoachLabelByUid(uidKey))} (${uidKey.slice(0, 6)})</option>`),
@@ -1058,6 +1073,8 @@ function renderAttendance() {
 
     list.innerHTML = classStudents.map(stu => {
       const status = dayMap[stu.id] || '';
+      const ageVal = getStudentAgeValue(stu);
+      const ageLabel = ageVal !== null ? `${ageVal} 歲` : '年齡未填';
       const payBadge = stu.paymentType === 'monthly'
         ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold">月繳</span>'
         : '<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold">單次</span>';
@@ -1074,7 +1091,7 @@ function renderAttendance() {
               ${paidBadge}
             </div>
             <p class="text-xs text-slate-500 mt-1">
-              ${stu.paymentType === 'monthly' ? `月繳請假：<strong>${stu.leaveCount || 0}</strong> 次` : '單次上課'}
+              ${ageLabel} · ${stu.paymentType === 'monthly' ? `月繳請假：<strong>${stu.leaveCount || 0}</strong> 次` : '單次上課'}
               ${stu.notes ? ` · ${escapeHtml(stu.notes)}` : ''}
             </p>
           </div>
@@ -1140,6 +1157,7 @@ function renderRoster() {
   const payType = document.getElementById('rosterPaymentTypeFilter').value;
   const paidFilter = document.getElementById('rosterPaidFilter').value;
   const renewalFilter = document.getElementById('rosterRenewalFilter').value;
+  const sortMode = document.getElementById('rosterSortSelect')?.value || 'default';
   const showAll = document.getElementById('rosterScopeAllCheckbox').checked;
 
   const filtered = students.filter(stu => {
@@ -1149,11 +1167,26 @@ function renderRoster() {
     if (paidFilter === 'unpaid' && stu.paid) return false;
     if (renewalFilter !== 'all' && stu.renewal !== renewalFilter) return false;
     if (q) {
-      const hay = `${stu.name} ${stu.emergencyName || ''} ${stu.emergencyPhone || ''} ${stu.notes || ''}`.toLowerCase();
+      const ageVal = getStudentAgeValue(stu);
+      const ageStr = ageVal !== null ? `${ageVal}歲` : '';
+      const hay = `${stu.name} ${ageStr} ${stu.emergencyName || ''} ${stu.emergencyPhone || ''} ${stu.notes || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
+
+  if (sortMode === 'age_asc' || sortMode === 'age_desc') {
+    const dir = sortMode === 'age_asc' ? 1 : -1;
+    filtered.sort((a, b) => {
+      const ageA = getStudentAgeValue(a);
+      const ageB = getStudentAgeValue(b);
+      if (ageA === null && ageB === null) return String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hant');
+      if (ageA === null) return 1;
+      if (ageB === null) return -1;
+      if (ageA !== ageB) return (ageA - ageB) * dir;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hant');
+    });
+  }
 
   const container = document.getElementById('rosterCardsContainer');
   if (!filtered.length) {
@@ -1163,6 +1196,10 @@ function renderRoster() {
 
   container.innerHTML = filtered.map(stu => {
     const stuCls = classes.find(c => c.id === stu.classId);
+    const ageVal = getStudentAgeValue(stu);
+    const ageBadge = ageVal !== null
+      ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">${ageVal} 歲</span>`
+      : '';
     const renewalMap = {
       renew: '<span class="text-[11px] px-2 py-0.5 rounded-full bg-court-50 text-court-700 font-bold">下月：續上</span>',
       pending: '<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold">下月：待確認</span>',
@@ -1175,7 +1212,10 @@ function renderRoster() {
         <div class="space-y-2">
           <div class="flex items-start justify-between gap-2">
             <div>
-              <h3 class="font-extrabold text-slate-900 text-base">${escapeHtml(stu.name)}</h3>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="font-extrabold text-slate-900 text-base">${escapeHtml(stu.name)}</h3>
+                ${ageBadge}
+              </div>
               <p class="text-xs text-slate-500">${escapeHtml(stuCls?.name || '未分班')}${isOwner ? ` · 教練：${escapeHtml(getCoachLabelByUid(stu.ownerUid || stuCls?.ownerUid))}` : ''}</p>
             </div>
             <div class="flex items-center gap-1">
@@ -1251,8 +1291,10 @@ function openStudentModal(studentId = '') {
   if (studentId) {
     const stu = students.find(s => s.id === studentId);
     if (!stu) return;
+    const ageVal = getStudentAgeValue(stu);
     document.getElementById('studentModalTitle').textContent = '編輯學員資料';
     document.getElementById('studentNameInput').value = stu.name;
+    document.getElementById('studentAgeInput').value = ageVal !== null ? ageVal : '';
     select.value = stu.classId;
     document.getElementById('studentPaymentTypeSelect').value = stu.paymentType || 'monthly';
     document.getElementById('studentPaidSelect').value = stu.paid ? 'paid' : 'unpaid';
@@ -1264,6 +1306,7 @@ function openStudentModal(studentId = '') {
   } else {
     document.getElementById('studentModalTitle').textContent = '新增學員';
     document.getElementById('studentNameInput').value = '';
+    document.getElementById('studentAgeInput').value = '';
     select.value = activeClassId || '';
     document.getElementById('studentPaymentTypeSelect').value = 'monthly';
     document.getElementById('studentPaidSelect').value = 'paid';
@@ -1294,8 +1337,15 @@ function saveStudentForm(e) {
   const selectedClass = classes.find(c => c.id === document.getElementById('studentClassSelect').value);
   const ownerUid = selectedClass?.ownerUid || (currentUser ? currentUser.uid : '');
 
+  const rawAge = document.getElementById('studentAgeInput').value.trim();
+  const numAge = rawAge === '' ? null : Number(rawAge);
+  const parsedAge = numAge !== null && Number.isFinite(numAge) && numAge > 0
+    ? Math.max(1, Math.min(120, Math.round(numAge)))
+    : null;
+
   const payload = {
     name: document.getElementById('studentNameInput').value.trim(),
+    age: parsedAge,
     classId: document.getElementById('studentClassSelect').value,
     ownerUid,
     paymentType: document.getElementById('studentPaymentTypeSelect').value,
@@ -1362,6 +1412,7 @@ function exportCSV() {
     ...(isOwner ? ['管理教練'] : []),
     '班別',
     '姓名',
+    '年齡',
     '繳費方式',
     '繳費狀態',
     '月繳請假次數',
@@ -1374,10 +1425,12 @@ function exportCSV() {
 
   const rows = classStudents.map(stu => {
     const dayCells = dates.map(d => statusLabel[(records[d] && records[d][stu.id]) || ''] || '');
+    const ageVal = getStudentAgeValue(stu);
     return [
       ...(isOwner ? [getCoachLabelByUid(stu.ownerUid || cls?.ownerUid)] : []),
       cls?.name || '未分班',
       stu.name,
+      ageVal !== null ? ageVal : '',
       stu.paymentType === 'monthly' ? '月繳' : '單次上課',
       stu.paid ? '已繳費' : '未繳費',
       stu.paymentType === 'monthly' ? (stu.leaveCount || 0) : 0,
