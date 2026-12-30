@@ -14,7 +14,7 @@ let autoSyncLeave = true;
 // 帳號與角色狀態
 let currentUser = null;
 let isOwner = false;
-let coachProfiles = {}; // { [uid]: { email, name, displayName } }
+let coachProfiles = {}; // { [uid]: { email, name, displayName, hasData } }
 
 // Firebase Realtime Database 同步狀態
 let rtdb = null;
@@ -49,6 +49,18 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function getAttendanceKey() {
+  const cls = getActiveClass();
+  return cls ? cls.id : '__general__';
+}
+
+function hasAnyLeaveOnDate(dateStr) {
+  const records = attendanceRecords[getAttendanceKey()] || {};
+  const dayMap = records[dateStr];
+  if (!dayMap || typeof dayMap !== 'object') return false;
+  return Object.values(dayMap).some(st => st === 'leave');
 }
 
 function getStudentAgeValue(stu) {
@@ -95,7 +107,8 @@ async function renameMyProfile() {
       ...(coachProfiles[uidNow] || {}),
       email: currentUser.email || '',
       name: trimmed,
-      displayName: trimmed
+      displayName: trimmed,
+      hasData: true
     };
 
     if (!isOwner) {
@@ -800,6 +813,10 @@ function changeCalendarMonth(delta) {
 function toggleCalendarDate(dateStr) {
   const cls = getActiveClass();
   if (!cls) return;
+  if (hasAnyLeaveOnDate(dateStr)) {
+    showToast('當日已有請假紀錄，已鎖定不可取消', 'error');
+    return;
+  }
   cls.dates = cls.dates || [];
   const idx = cls.dates.indexOf(dateStr);
   if (idx >= 0) {
@@ -828,7 +845,8 @@ function toggleWeekdayInMonth(weekday) {
   }
   const allSelected = targetDates.length > 0 && targetDates.every(ds => cls.dates.includes(ds));
   if (allSelected) {
-    cls.dates = cls.dates.filter(ds => !targetDates.includes(ds));
+    const lockedDates = targetDates.filter(ds => hasAnyLeaveOnDate(ds));
+    cls.dates = cls.dates.filter(ds => !targetDates.includes(ds) || lockedDates.includes(ds));
   } else {
     cls.dates = Array.from(new Set([...cls.dates, ...targetDates])).sort();
   }
@@ -842,7 +860,7 @@ function clearCurrentMonthDates() {
   const cls = getActiveClass();
   if (!cls || !cls.dates) return;
   const prefix = `${calendarYear}-${String(calendarMonth + 1).padStart(2, '0')}-`;
-  cls.dates = cls.dates.filter(ds => !ds.startsWith(prefix));
+  cls.dates = cls.dates.filter(ds => !ds.startsWith(prefix) || hasAnyLeaveOnDate(ds));
   saveData();
   updateHeaderSubtitle();
   renderClassList();
@@ -879,6 +897,18 @@ function renderCalendar() {
     const ds = formatDateStr(calendarYear, calendarMonth, d);
     const isSelected = selected.has(ds);
     const isToday = ds === todayStr;
+    const lockedByLeave = hasAnyLeaveOnDate(ds);
+
+    if (lockedByLeave) {
+      cells.push(`
+        <button type="button" disabled title="當日已有請假紀錄，已鎖定不可點選" class="h-11 rounded-xl font-bold text-sm flex flex-col items-center justify-center border bg-slate-950 text-white border-slate-950 opacity-90 cursor-not-allowed">
+          <span>${d}</span>
+          <span class="text-[9px] leading-none text-amber-300">請假鎖定</span>
+        </button>
+      `);
+      continue;
+    }
+
     cells.push(`
       <button type="button" onclick="toggleCalendarDate('${ds}')" class="h-11 rounded-xl font-bold text-sm flex flex-col items-center justify-center transition border ${
         isSelected
@@ -898,14 +928,24 @@ function renderCalendar() {
   if (!cls.dates || cls.dates.length === 0) {
     chips.innerHTML = '<span class="text-xs text-slate-400">尚未勾選任何上課日期</span>';
   } else {
-    chips.innerHTML = cls.dates.map(ds => `
-      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-court-50 text-court-800 border border-court-200 text-xs font-bold">
-        <span>${ds} (週${getWeekdayLabel(ds)})</span>
-        <button type="button" onclick="toggleCalendarDate('${ds}')" class="hover:text-rose-600" title="移除">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </span>
-    `).join('');
+    chips.innerHTML = cls.dates.map(ds => {
+      const lockedByLeave = hasAnyLeaveOnDate(ds);
+      if (lockedByLeave) {
+        return `
+          <span title="當日已有請假紀錄，已鎖定不可移除" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 text-white border border-slate-950 text-xs font-bold cursor-not-allowed">
+            <span>${ds} (週${getWeekdayLabel(ds)}) · 假</span>
+          </span>
+        `;
+      }
+      return `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-court-50 text-court-800 border border-court-200 text-xs font-bold">
+          <span>${ds} (週${getWeekdayLabel(ds)})</span>
+          <button type="button" onclick="toggleCalendarDate('${ds}')" class="hover:text-rose-600" title="移除">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </span>
+      `;
+    }).join('');
   }
 }
 
@@ -1054,6 +1094,14 @@ function renderAttendance() {
     if (!dates.includes(activeAttendanceDate)) activeAttendanceDate = dates[0];
     strip.innerHTML = dates.map(ds => {
       const active = ds === activeAttendanceDate;
+      const lockedByLeave = hasAnyLeaveOnDate(ds);
+      if (lockedByLeave) {
+        return `
+          <button type="button" disabled title="當日已有請假紀錄，已鎖定不可點選" class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border bg-slate-950 text-white border-slate-950 opacity-90 cursor-not-allowed">
+            ${ds} (週${getWeekdayLabel(ds)}) · 假
+          </button>
+        `;
+      }
       return `
         <button type="button" onclick="activeAttendanceDate='${ds}'; renderAttendance();" class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition border ${
           active ? 'bg-court-600 text-white border-court-700' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -1100,7 +1148,7 @@ function renderAttendance() {
               status === 'present' ? 'bg-court-600 text-white border-court-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-court-50'
             }">出席</button>
             <button type="button" ${!activeAttendanceDate ? 'disabled' : ''} onclick="setAttendanceStatus('${stu.id}', '${activeAttendanceDate}', 'leave')" class="px-3 py-2 rounded-xl text-xs font-bold transition border ${
-              status === 'leave' ? 'bg-amber-500 text-white border-amber-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-amber-50'
+              status === 'leave' ? 'bg-slate-950 text-white border-slate-950' : 'bg-white text-slate-700 border-slate-200 hover:bg-amber-50'
             }">請假</button>
             <button type="button" ${!activeAttendanceDate ? 'disabled' : ''} onclick="setAttendanceStatus('${stu.id}', '${activeAttendanceDate}', 'absent')" class="px-3 py-2 rounded-xl text-xs font-bold transition border ${
               status === 'absent' ? 'bg-rose-600 text-white border-rose-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-rose-50'
@@ -1113,19 +1161,24 @@ function renderAttendance() {
     const table = document.getElementById('matrixTable');
     const recordKey = cls ? cls.id : '__general__';
     const records = attendanceRecords[recordKey] || {};
-    const headerCols = dates.map(ds => `<th class="px-2.5 py-2 border border-slate-200 bg-slate-50 text-center whitespace-nowrap">${ds.slice(5)}<br><span class="text-[10px] text-slate-400">週${getWeekdayLabel(ds)}</span></th>`).join('');
+    const headerCols = dates.map(ds => {
+      const lockedByLeave = hasAnyLeaveOnDate(ds);
+      return `<th class="px-2.5 py-2 border border-slate-200 text-center whitespace-nowrap ${lockedByLeave ? 'bg-slate-950 text-white border-slate-900' : 'bg-slate-50'}">${ds.slice(5)}<br><span class="text-[10px] ${lockedByLeave ? 'text-amber-300' : 'text-slate-400'}">週${getWeekdayLabel(ds)}</span></th>`;
+    }).join('');
+
     const rows = classStudents.map(stu => {
       const cells = dates.map(ds => {
         const st = (records[ds] && records[ds][stu.id]) || '';
-        const label = st === 'present' ? '出' : st === 'leave' ? '假' : st === 'absent' ? '缺' : '—';
+        if (st === 'leave') {
+          return `<td title="已請假，不可點選" class="px-2 py-2 border border-slate-900 text-center bg-slate-950 text-white font-extrabold cursor-not-allowed select-none">假</td>`;
+        }
+        const label = st === 'present' ? '出' : st === 'absent' ? '缺' : '—';
         const clsStyle = st === 'present'
           ? 'bg-court-100 text-court-800 font-extrabold'
-          : st === 'leave'
-            ? 'bg-amber-100 text-amber-800 font-extrabold'
-            : st === 'absent'
-              ? 'bg-rose-100 text-rose-800 font-extrabold'
-              : 'text-slate-300';
-        const nextStatus = st === '' ? 'present' : st === 'present' ? 'leave' : st === 'leave' ? 'absent' : 'present';
+          : st === 'absent'
+            ? 'bg-rose-100 text-rose-800 font-extrabold'
+            : 'text-slate-300';
+        const nextStatus = st === '' ? 'present' : st === 'present' ? 'leave' : 'present';
         return `<td onclick="setAttendanceStatus('${stu.id}', '${ds}', '${nextStatus}')" class="px-2 py-2 border border-slate-200 text-center cursor-pointer hover:ring-2 hover:ring-court-400/50 ${clsStyle}">${label}</td>`;
       }).join('');
       return `
