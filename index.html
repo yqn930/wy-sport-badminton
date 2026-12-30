@@ -234,8 +234,8 @@
 
         <!-- 學員名冊面板 -->
         <div id="panelRoster" class="hidden space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-            <input id="rosterSearchInput" type="text" oninput="renderRoster()" placeholder="搜尋姓名、聯絡人、電話、備註" class="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+            <input id="rosterSearchInput" type="text" oninput="renderRoster()" placeholder="搜尋姓名、年紀、聯絡人、電話、備註" class="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm" />
             <select id="rosterPaymentTypeFilter" onchange="renderRoster()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm">
               <option value="all">全部繳費方式</option>
               <option value="monthly">月繳</option>
@@ -251,6 +251,11 @@
               <option value="renew">下月續上</option>
               <option value="pending">待確認</option>
               <option value="stop">不續上</option>
+            </select>
+            <select id="rosterSortSelect" onchange="renderRoster()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm">
+              <option value="default">排序：預設順序</option>
+              <option value="age_asc">年紀：由小到大</option>
+              <option value="age_desc">年紀：由大到小</option>
             </select>
             <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer">
               <input id="rosterScopeAllCheckbox" type="checkbox" onchange="renderRoster()" class="rounded border-slate-300 text-court-600" />
@@ -316,6 +321,10 @@
             <input id="studentNameInput" type="text" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
           </div>
           <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">年齡</label>
+            <input id="studentAgeInput" type="number" min="1" max="120" placeholder="例如：9" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">所屬班別</label>
             <select id="studentClassSelect" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"></select>
           </div>
@@ -349,7 +358,7 @@
             <label class="block text-xs font-bold text-slate-600 mb-1">緊急聯絡人</label>
             <input id="studentEmergencyNameInput" type="text" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
           </div>
-          <div>
+          <div class="sm:col-span-2">
             <label class="block text-xs font-bold text-slate-600 mb-1">緊急聯絡電話</label>
             <input id="studentEmergencyPhoneInput" type="tel" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
           </div>
