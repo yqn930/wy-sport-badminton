@@ -175,8 +175,11 @@ function getStateSnapshot() {
   };
 }
 
-function applyStateSnapshot(parsed) {
+function applyStateSnapshot(parsed, options = {}) {
   if (!parsed || typeof parsed !== 'object') return;
+  const preserveDate = options.preserveDate !== false;
+  const prevDate = activeAttendanceDate;
+
   classes = Array.isArray(parsed.classes) ? parsed.classes : [];
   students = Array.isArray(parsed.students) ? parsed.students : [];
   attendanceRecords = parsed.attendanceRecords && typeof parsed.attendanceRecords === 'object'
@@ -186,8 +189,14 @@ function applyStateSnapshot(parsed) {
   activeClassId = classes.some(c => c.id === parsed.activeClassId)
     ? parsed.activeClassId
     : (classes[0]?.id || '');
+
   const activeCls = getActiveClass();
-  activeAttendanceDate = (activeCls && activeCls.dates && activeCls.dates[0]) || '';
+  const dates = (activeCls && activeCls.dates) || [];
+  if (preserveDate && prevDate && dates.includes(prevDate)) {
+    activeAttendanceDate = prevDate;
+  } else {
+    activeAttendanceDate = dates[0] || '';
+  }
 }
 
 function saveData() {
@@ -441,7 +450,7 @@ async function startCloudSync() {
         attendanceRecords: mergedAtt,
         activeClassId: activeClassId || (mergedClasses[0]?.id || ''),
         autoSyncLeave
-      });
+      }, { preserveDate: true });
     } else {
       const prof = val.profile || {};
       const coachLabel = prof.displayName || prof.name || (currentUser.email || '').split('@')[0] || currentUser.uid.slice(0, 6);
@@ -468,7 +477,7 @@ async function startCloudSync() {
           : {},
         activeClassId: val.activeClassId || '',
         autoSyncLeave: val.autoSyncLeave !== false
-      });
+      }, { preserveDate: true });
     }
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(getStateSnapshot()));
@@ -1047,6 +1056,8 @@ function recalculateMonthlyLeavesForClass(classId) {
 function setAttendanceStatus(studentId, dateStr, status) {
   const cls = getActiveClass();
   if (!dateStr) return;
+  activeAttendanceDate = dateStr; // 確保點名與雲端回推後停留在同一天
+
   const recordKey = cls ? cls.id : '__general__';
   attendanceRecords[recordKey] = attendanceRecords[recordKey] || {};
   attendanceRecords[recordKey][dateStr] = attendanceRecords[recordKey][dateStr] || {};
