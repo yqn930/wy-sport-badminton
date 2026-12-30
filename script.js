@@ -1275,10 +1275,6 @@ function renderRoster() {
         ${stu.paymentType === 'monthly' ? `
           <div class="flex items-center justify-between pt-2.5 border-t border-slate-100 text-xs">
             <span class="font-semibold text-slate-600">月繳請假次數：<strong>${stu.leaveCount || 0}</strong> 次</span>
-            <div class="flex items-center gap-1">
-              <button type="button" onclick="adjustLeaveCount('${stu.id}', -1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">-</button>
-              <button type="button" onclick="adjustLeaveCount('${stu.id}', 1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">+</button>
-            </div>
           </div>
         ` : ''}
       </div>
